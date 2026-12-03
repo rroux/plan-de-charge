@@ -322,7 +322,7 @@ function FileRow({ f, open, toggle }: { f: PdcFile; open: boolean; toggle: () =>
     <>
       <tr>
         <td><strong>{f.squad || "?"}</strong></td>
-        <td className="mono small" title={f.file}>{base(f.file)}</td>
+        <td title={f.file}><span className="mono small">{base(f.file)}</span>{f.template && <div className="small muted">Modèle : {f.template.replace(/ \(.*\)$/, "")}</div>}</td>
         <td className="nowrap">{fdatetime(f.mtime / 1000)}</td>
         <td className="nowrap">{f.updatedAt ? fdatetime(iso(f.updatedAt)).slice(0, 10) : "—"}</td>
         <td className="num">{f.collabs ?? "—"}</td>

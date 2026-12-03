@@ -174,7 +174,7 @@ export default function Capacite() {
       <header className="page-head">
         <div>
           <h1>Capacité</h1>
-          <p className="muted">Taux de charge = charge affectée / capacité nette (jours ouvrés × quotité − indisponibilités).</p>
+          <p className="muted">Taux de charge = charge affectée / capacité nette (onglet CAPACITES du PDC squad ; à défaut, jours ouvrés × quotité − indisponibilités).</p>
         </div>
         <div className="head-actions">
           <ActionButton className="btn" onClick={() => download("/api/export/capacite.xlsx")}><Download size={16} /> Exporter</ActionButton>

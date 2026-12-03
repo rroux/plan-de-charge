@@ -41,7 +41,7 @@ export function files() {
       file, name: path.basename(file), mtime: e.mtime, sourceId: e.sourceId, code: e.code,
       squad: e.pdc?.squad || null, error: e.error || null, warnings: e.pdc?.warnings || [],
       collabs: e.pdc?.collabs.length ?? null, activities: e.pdc ? new Set(e.pdc.plan.map((p) => `${norm(p.client)}|${p.type}|${norm(p.label)}`)).size : null,
-      updatedAt: e.pdc?.updatedAt || null, status: e.error ? "error" : "ok", pdc: e.pdc,
+      updatedAt: e.pdc?.updatedAt || null, template: e.pdc?.templateLabel || null, status: e.error ? "error" : "ok", pdc: e.pdc,
     };
     list.push(item);
     if (item.pdc) {
@@ -168,7 +168,7 @@ export async function runScan(trigger = "Manuel") {
 
 function stats(c) {
   return {
-    collabs: new Set(c.collabs.map((x) => x.matricule)),
+    collabs: new Set(c.collabs.map((x) => x.key)),
     activities: c.activities.length,
     cells: new Map([...c.needs.map(([a, m, v]) => [`n${a}|${m}`, v]), ...c.asg.map(([cc, a, m, v]) => [`a${cc}|${a}|${m}`, v])]),
   };

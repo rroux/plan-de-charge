@@ -8,7 +8,8 @@ import { APP_DIR, DATA_DIR } from "./storage.js";
 import { addSource, deleteSource, getConfig, publicConfig, updateSettings, updateSource } from "./config.js";
 import { consolidated, getHistory, invalidate, runScan, scanStatus, testSource } from "./scanner.js";
 import { dataset } from "./model.js";
-import { exportCapacity, exportPlan, exportStaffing, templatePdc } from "./exports.js";
+import { exportCapacity, exportPlan, exportStaffing } from "./exports.js";
+import { blankTemplate, templatesInfo } from "./pdcParser.js";
 import { currentMonth, horizon } from "./cal.js";
 import { nextRun, startScheduler } from "./scheduler.js";
 
@@ -71,9 +72,11 @@ app.get("/api/scans", (req, res) => res.json(getHistory()));
 app.get("/api/export/plan.xlsx", (req, res) => file(res, exportPlan(dataset(consolidated())), `plan-de-charge-${stamp()}.xlsx`));
 app.get("/api/export/capacite.xlsx", (req, res) => file(res, exportCapacity(dataset(consolidated())), `capacite-${stamp()}.xlsx`));
 app.get("/api/export/staffing.xlsx", (req, res) => file(res, exportStaffing(dataset(consolidated())), `besoins-non-couverts-${stamp()}.xlsx`));
+app.get("/api/modeles", (req, res) => res.json(templatesInfo()));
 app.get("/api/modele-pdc-squad.xlsx", (req, res) => {
   const cfg = getConfig();
-  file(res, templatePdc(horizon(cfg.horizonStart || currentMonth(), cfg.horizonLen || 12)), "PDC_SQUAD_Modele.xlsx");
+  const t = blankTemplate(String(req.query.modele || ""), horizon(cfg.horizonStart || currentMonth(), cfg.horizonLen || 12));
+  file(res, t.buf, `PDC_Squad_Modele_${t.id}.xlsx`);
 });
 
 app.use("/api", (req, res) => res.status(404).json({ message: "Route inconnue." }));

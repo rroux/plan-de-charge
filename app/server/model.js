@@ -2,13 +2,15 @@
 //
 // Règles :
 //  - squads : une par fichier retenu ;
-//  - collaborateurs : repérés par leur matricule ; un collaborateur listé dans plusieurs fichiers est
-//    rattaché à la squad du fichier le plus récent (signalé dans l'autre) ;
+//  - collaborateurs : repérés par la clé que donne le modèle du fichier (matricule pour le format simple,
+//    nom pour le PDC Squad Cloud) ; un collaborateur listé dans plusieurs fichiers est rattaché à la squad
+//    du fichier le plus récent (signalé dans l'autre) ;
 //  - activités : client + type + libellé identiques = une seule activité, quel que soit le fichier ;
 //  - besoins, affectations, absences : pour une même cellule (activité / collaborateur / mois) présente
 //    dans plusieurs fichiers, le fichier le plus récent l'emporte ; dans un même fichier, les lignes
 //    en double s'additionnent ;
-//  - une affectation ou une absence d'un matricule absent de toutes les équipes est ignorée et signalée.
+//  - une affectation ou une absence d'un collaborateur absent de toutes les équipes est ignorée et signalée ;
+//  - capacité : celle du fichier (onglet CAPACITES) quand il la donne, sinon jours ouvrés × quotité.
 import { capaBrute, currentMonth, horizon, monthsInfo } from "./cal.js";
 import { getConfig } from "./config.js";
 import { norm } from "./pdcParser.js";
@@ -59,24 +61,24 @@ export function consolidate(list) {
   const collabByMat = new Map();
   for (const f of files) {
     for (const c of f.pdc.collabs) {
-      const k = norm(c.matricule);
+      const k = c.key ?? norm(c.matricule); // fichiers lus avant les modèles (PARSER_VERSION 1)
       const prev = collabByMat.get(k);
       if (prev) {
-        if (prev.file !== f.file) warn(f, `${c.matricule} (${c.prenom} ${c.nom}) est aussi dans l'équipe de ${prev.squad} (fichier plus récent) : rattaché à ${prev.squad}.`);
-        else warn(f, `Matricule ${c.matricule} présent deux fois dans l'onglet Équipe (ligne ${c.line}) : seule la première ligne est retenue.`);
+        if (prev.file !== f.file) warn(f, `${c.prenom} ${c.nom} (${c.matricule}) est aussi dans l'équipe de ${prev.squad} (fichier plus récent) : rattaché à ${prev.squad}.`);
+        else warn(f, `${c.prenom} ${c.nom} (${c.matricule}) présent deux fois (${c.where}) : seule la première ligne est retenue.`);
         continue;
       }
-      collabByMat.set(k, { ...c, file: f.file, fileName: f.name, squad: f.pdc.squad });
+      collabByMat.set(k, { ...c, key: k, where: c.where || `Équipe l.${c.line}`, file: f.file, fileName: f.name, squad: f.pdc.squad });
     }
   }
   const collabs = [...collabByMat.values()]
     .sort((a, b) => byName(a.nom, b.nom) || byName(a.prenom, b.prenom))
     .map((c, i) => ({
-      id: i + 1, matricule: c.matricule, nom: c.nom, prenom: c.prenom, profil: c.profil, skills: c.skills,
+      id: i + 1, key: c.key, matricule: c.matricule, nom: c.nom, prenom: c.prenom, profil: c.profil, skills: c.skills,
       squad_id: squadId.get(c.squad), dp_id: c.volant ? null : dpId.get(norm(c.dp)) ?? null, kind: c.volant ? "volant" : "equipe",
-      quotite: c.quotite, arrive: c.arrive, depart: c.depart, active: 1, ext_id: null, src: `${c.fileName} · Équipe l.${c.line}`,
+      quotite: c.quotite, arrive: c.arrive, depart: c.depart, active: 1, ext_id: null, src: `${c.fileName} · ${c.where}`, capa: c.capa || null,
     }));
-  const collabId = new Map(collabs.map((c) => [norm(c.matricule), c.id]));
+  const collabId = new Map(collabs.map((c) => [c.key, c.id]));
 
   // -- activités --------------------------------------------------------------------------
   const actKey = (p) => `${norm(p.client)}|${p.type}|${norm(p.label)}`;
@@ -86,11 +88,16 @@ export function consolidate(list) {
       const k = actKey(p);
       let a = actMap.get(k);
       if (!a) {
-        a = { key: k, client: p.client, type: p.type, label: p.label, dp: p.dp, squad: null, firstSquad: f.pdc.squad, squads: new Set() };
+        a = { key: k, client: p.client, type: p.type, label: p.label, dp: p.dp, squad: null, firstSquad: f.pdc.squad, squads: new Set(), ref: null, start: null, end: null };
         actMap.set(k, a);
       }
       a.squads.add(f.pdc.squad);
       if (!a.dp && p.dp) a.dp = p.dp;
+      if (p.ligne === "besoin") {
+        a.ref ??= p.ref || null;
+        a.start ??= p.start ? p.start.slice(0, 7) : null; // période au mois (AAAA-MM), comme les colonnes du plan
+        a.end ??= p.end ? p.end.slice(0, 7) : null;
+      }
       if (p.ligne === "besoin" && !a.squad) a.squad = f.pdc.squad;
     }
   }
@@ -100,7 +107,7 @@ export function consolidate(list) {
     .map((a, i) => ({
       id: i + 1, key: a.key, client_id: a.client ? clientId.get(norm(a.client)) : null, label: a.label, type: a.type,
       dp_id: a.dp ? dpId.get(norm(a.dp)) ?? null : null, squad_id: squadId.get(a.squad || a.firstSquad),
-      start: null, end: null, status: "actif", ext_id: null, squads: [...a.squads].sort(byName),
+      start: a.start, end: a.end, status: "actif", ext_id: a.ref, squads: [...a.squads].sort(byName),
     }));
   const actId = new Map(activities.map((a) => [a.key, a.id]));
 
@@ -125,12 +132,12 @@ export function consolidate(list) {
       if (p.ligne === "besoin") {
         for (const [m, v] of Object.entries(p.values)) put(needs, `${a}|${m}`, f, v, { label: `${p.client ? p.client + " — " : ""}${p.label}`, month: m });
       } else {
-        const c = collabId.get(norm(p.matricule));
+        const c = collabId.get(p.collab ?? norm(p.matricule));
         if (!c) {
-          const k = `${f.file}|${p.matricule}`;
+          const k = `${f.file}|${p.collab ?? p.matricule}`;
           if (!unknown.has(k)) {
             unknown.set(k, true);
-            warn(f, `Onglet Plan ligne ${p.line} : matricule ${p.matricule} absent de toutes les équipes, affectations ignorées.`);
+            warn(f, `${p.where || `Plan ligne ${p.line}`} : ${p.who ?? p.matricule} absent de toutes les équipes, affectations ignorées.`);
           }
           continue;
         }
@@ -138,9 +145,9 @@ export function consolidate(list) {
       }
     }
     for (const x of f.pdc.absences) {
-      const c = collabId.get(norm(x.matricule));
+      const c = collabId.get(x.collab ?? norm(x.matricule));
       if (!c) {
-        warn(f, `Absences ligne ${x.line} : matricule ${x.matricule} absent de toutes les équipes, ligne ignorée.`);
+        warn(f, `${x.where || `Absences ligne ${x.line}`} : ${x.who ?? x.matricule} absent de toutes les équipes, ligne ignorée.`);
         continue;
       }
       for (const [m, v] of Object.entries(x.values)) put(abs, `${c}|${m}`, f, v);
@@ -171,7 +178,7 @@ export function dataset(c) {
     version: c.version,
     months: monthsInfo(months),
     squads: c.squads, dps: c.dps, clients: c.clients, activities: c.activities,
-    collabs: c.collabs.map((x) => ({ ...x, caps: months.map((m) => capaBrute(x, m)) })),
+    collabs: c.collabs.map(({ capa, ...x }) => ({ ...x, caps: months.map((m) => (capa && capa[m] !== undefined ? capa[m] : capaBrute(x, m))) })),
     needs: c.needs.filter((n) => inH.has(n[1])),
     asg: c.asg.filter((x) => inH.has(x[2])),
     abs: c.abs.filter((x) => inH.has(x[1])),

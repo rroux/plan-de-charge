@@ -33,9 +33,24 @@ Après une mise à jour du code, `start.bat` réinstalle les dépendances et rec
 
 Le bouton **Scanner maintenant** lance un scan immédiat ; les écrans se mettent à jour tout seuls à la fin. Le tableau **Fichiers PDC squad** montre chaque fichier lu, son état et ses alertes ; l'**historique des scans** résume les changements (collaborateurs ajoutés ou retirés, cellules du plan modifiées). Le bouton **Modèle de PDC squad** télécharge un fichier vierge au format attendu.
 
-## Format du PDC squad (provisoire)
+## Modèles de PDC squad
 
-Les onglets et les colonnes sont repérés **par leur titre** (accents et majuscules ignorés, ordre libre, colonnes supplémentaires ignorées). Les titres reconnus sont listés en tête de `server/pdcParser.js` (`SHEETS`, `COLS`) : c'est là qu'on adapte la lecture au format définitif.
+Plusieurs modèles de classeur sont reconnus ; pour chaque fichier, l'application détecte le modèle d'après ses onglets (affiché sous le nom du fichier dans **Sources PDC squad**). Onglets et colonnes sont repérés **par leur titre** (accents et majuscules ignorés, ordre libre, colonnes supplémentaires ignorées). Le bouton « Modèle de PDC squad » télécharge un classeur vierge du modèle par défaut (`/api/modele-pdc-squad.xlsx?modele=simple` pour l'autre).
+
+### PDC Squad Cloud (modèle par défaut, `server/pdc/cloud.js`)
+
+| Onglet | Lu par l'application |
+|---|---|
+| **CONTRATS** | ID contrat, Client, Contrat / Projet, Type (RUN / BUILD), Début, Fin (période du contrat dans le plan) |
+| **COLLABORATEURS** | ID collaborateur (P001… propre au fichier), Collaborateur (« Prénom NOM »), Profil, Quotité. Les ID sans nom sont ignorés. |
+| **BESOINS** | ID contrat (ou « Choisir le contrat »), Profil, une colonne par mois. Besoin d'un contrat = somme de ses profils. Les lignes préparées pour un contrat qui n'existe pas encore sont ignorées. |
+| **CAPACITES** | ID collaborateur et les colonnes de mois (capacité effective, quotité appliquée) : elles remplacent le calcul calendrier. Les colonnes « Base 100 % » ne sont pas lues. |
+| **AFFECTATIONS** | ID collaborateur, ID contrat (ou « Choisir le contrat »), une colonne par mois. Les lignes sans contrat sont ignorées. |
+| DISPONIBILITES | non lu (recalculé par l'application : capacité − affectations) |
+
+Nom de la squad = nom du fichier sans le code (`PDC_Squad_Cloud.xlsx` → Cloud) ; date de mise à jour = date de modification du fichier. D'un fichier à l'autre, un collaborateur est reconnu par son **nom** (les ID P001… se répètent d'une squad à l'autre).
+
+### Format simple (`server/pdc/simple.js`)
 
 | Onglet | Contenu |
 |---|---|
@@ -44,16 +59,22 @@ Les onglets et les colonnes sont repérés **par leur titre** (accents et majusc
 | **Plan** | Client, Type (RUN, BUILD ou INTERNE), Activité, DP, Ligne (Besoin, Affectation ou Absence), Matricule, puis une colonne par mois (`2027-01`, `01/2027`, `janv. 27` ou une date). Les cellules Client / Type / Activité / DP laissées vides reprennent celles de la ligne au-dessus. Les autres lignes (Non couvert, totaux) sont ignorées. |
 | **Absences** (facultatif) | Matricule puis une colonne par mois : jours d'indisponibilité |
 
+### Ajouter un modèle
+
+1. Créer `server/pdc/<modele>.js` qui exporte `id`, `label`, `detect(wb)` (reconnaît le classeur, en général d'après ses onglets), `parse(wb)` (rend le format commun décrit en tête de `server/pdcParser.js`) et `blank(months)` (classeur vierge).
+2. L'ajouter à `TEMPLATES` dans `server/pdcParser.js`, avant les modèles plus génériques, et incrémenter `PARSER_VERSION` pour que tous les fichiers soient relus au scan suivant.
+3. Les squads peuvent ensuite utiliser des modèles différents : la consolidation est commune.
+
 ## Règles de consolidation
 
 - **Un fichier = une squad**. Deux fichiers pour la même squad (copie, ancienne version) : le plus récemment modifié est utilisé, l'autre est affiché « doublon ».
-- **Collaborateur** : identifié par son matricule. Listé dans deux équipes : il est rattaché à la squad du fichier le plus récent, et c'est signalé dans l'autre fichier.
+- **Collaborateur** : identifié par son matricule (format simple) ou son nom (PDC Squad Cloud). Listé dans deux équipes : il est rattaché à la squad du fichier le plus récent, et c'est signalé dans l'autre fichier.
 - **Activité** : identifiée par Client + Type + Activité (accents et majuscules ignorés). La même activité citée par plusieurs squads est une seule activité ; ses affectations s'additionnent.
 - **Même cellule dans plusieurs fichiers** (besoin d'une activité pour un mois, affectation d'un collaborateur, absence) : le fichier le plus récent l'emporte, et c'est signalé. Dans un même fichier, les lignes en double s'additionnent.
-- **Affectation ou absence d'un matricule absent de toutes les équipes** : ignorée et signalée.
-- **Fichier illisible** (onglet Équipe introuvable, en-têtes manquants) : signalé en erreur ; si ce fichier avait déjà été lu, ses données précédentes sont conservées.
-- **DP** : colonne DP des onglets Équipe et Plan ; un volant n'a pas de DP. Dernière actualisation d'un DP = date de mise à jour du PDC squad le plus récent qui le cite.
-- **Capacité brute** = jours ouvrés (fériés de France métropolitaine déduits) entre arrivée et départ × quotité ; **nette** = brute − absences. **Non couvert** = besoin − affecté, calculé par activité et par mois avant consolidation.
+- **Affectation ou absence d'un collaborateur absent de toutes les équipes** : ignorée et signalée.
+- **Fichier illisible** (modèle non reconnu, en-têtes manquants) : signalé en erreur ; si ce fichier avait déjà été lu, ses données précédentes sont conservées.
+- **DP** : colonne DP des onglets Équipe et Plan du format simple (le PDC Squad Cloud n'en a pas) ; un volant n'a pas de DP. Dernière actualisation d'un DP = date de mise à jour du PDC squad le plus récent qui le cite.
+- **Capacité** = onglet CAPACITES quand le PDC squad la donne ; sinon **brute** = jours ouvrés (fériés de France métropolitaine déduits) entre arrivée et départ × quotité ; **nette** = brute − absences. **Non couvert** = besoin − affecté, calculé par activité et par mois avant consolidation.
 
 ## Où sont stockées les données
 

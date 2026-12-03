@@ -189,7 +189,7 @@ function Settings() {
       </section>
       <section className="card stack-sm">
         <h2>Calendrier de l'horizon</h2>
-        <p className="muted">Jours ouvrés = lundi au vendredi, jours fériés de France métropolitaine déduits. Capacité brute = jours ouvrés de présence × quotité ; capacité nette = brute − indisponibilités (onglet Absences).</p>
+        <p className="muted">Jours ouvrés = lundi au vendredi, jours fériés de France métropolitaine déduits. Capacité : celle de l'onglet CAPACITES du PDC squad quand il la donne ; sinon jours ouvrés de présence × quotité, moins les indisponibilités (onglet Absences du format simple).</p>
         <Table head={["Mois", "Jours ouvrés", "Jours fériés"]}>
           {data.months.map((m) => <tr key={m.key}><td>{m.label}</td><td className="num">{m.wd}</td><td className="small">{m.holidays.map((h) => `${h.name} (${fdate(Date.parse(h.date) / 1000)})`).join(" · ")}</td></tr>)}
         </Table>

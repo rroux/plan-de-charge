@@ -22,7 +22,7 @@ export type Collab = {
 };
 export type PdcFile = {
   file: string; name: string; mtime: number; sourceId: string; code: string; squad: string | null; error: string | null;
-  warnings: string[]; collabs: number | null; activities: number | null; updatedAt: string | null;
+  warnings: string[]; collabs: number | null; activities: number | null; updatedAt: string | null; template: string | null;
   status: "ok" | "error" | "duplicate"; duplicateOf?: string;
 };
 export type Data = {

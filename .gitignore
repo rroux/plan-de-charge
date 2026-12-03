@@ -1,0 +1,4 @@
+# Classeurs (PDC squad réels, exports) : documents internes, jamais dans le dépôt public
+*.xlsx
+*.xlsm
+*.xls

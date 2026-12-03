@@ -107,29 +107,3 @@ export function exportCapacity(data) {
   sheet(wb, "Capacité", rows, [10, 24, 22, 30, 18, 18, 11, 8, 9, 10, 10, 10, 8, 8, 8, 10, 10, 10]);
   return out(wb);
 }
-
-/** Modèle vierge de PDC squad (format provisoire), avec une ligne d'exemple par onglet. */
-export function templatePdc(months) {
-  const wb = XLSX.utils.book_new();
-  sheet(wb, "Squad", [["Squad", "[Nom de la squad]"], ["Mis à jour le", new Date().toLocaleDateString("fr-FR")]], [18, 30]);
-  sheet(wb, "Équipe", [
-    ["Matricule", "Nom", "Prénom", "Profil", "Compétences", "DP", "Volant", "Quotité", "Arrivée", "Départ"],
-    ["M0001", "[NOM]", "[Prénom]", "Ingénieur systèmes", "Linux, Azure", "[DP]", "Non", "100%", "", ""],
-  ], [11, 18, 16, 22, 30, 20, 8, 9, 11, 11]);
-  sheet(wb, "Plan", [
-    ["Client", "Type", "Activité", "DP", "Ligne", "Matricule", ...months],
-    ["[Client]", "RUN", "[Contrat]", "[DP]", "Besoin", "", ...months.map(() => 20)],
-    ["[Client]", "RUN", "[Contrat]", "[DP]", "Affectation", "M0001", ...months.map(() => 15)],
-    ["", "INTERNE", "Formation", "", "Affectation", "M0001", 2, ...months.slice(1).map(() => null)],
-  ], [22, 9, 28, 20, 12, 11, ...months.map(() => 9)]);
-  sheet(wb, "Absences", [["Matricule", ...months], ["M0001", 3, ...months.slice(1).map(() => null)]], [11, ...months.map(() => 9)]);
-  sheet(wb, "Lisez-moi", [
-    ["PDC squad — format provisoire lu par le Plan de charge local"],
-    ["Un fichier par squad. Les onglets et les colonnes sont repérés par leur titre (ordre libre, colonnes en plus ignorées)."],
-    ["Équipe : une ligne par collaborateur (Matricule et Nom obligatoires). Volant : Oui / Non. Quotité : 100%, 80% ou 0,8."],
-    ["Plan : une ligne Besoin par activité, une ligne Affectation par collaborateur, une colonne par mois (2027-01, 01/2027 ou janv. 27)."],
-    ["Type : RUN, BUILD ou INTERNE. Une activité est identifiée par Client + Type + Activité, identiques d'une squad à l'autre."],
-    ["Absences (facultatif) : jours d'indisponibilité par collaborateur et par mois."],
-  ], [120]);
-  return out(wb);
-}
