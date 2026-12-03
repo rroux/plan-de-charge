@@ -3,6 +3,7 @@ import { Download, FolderSearch, Plus, RefreshCw, X } from "lucide-react";
 import { api, download, fdatetime } from "../lib";
 import { PdcFile, useStore } from "../store";
 import { ActionButton, Badge, useToast } from "../components/ui";
+import { ModelsCard } from "./Modeles";
 
 type Source = { id: string; name: string; path: string; domain: string; username: string; hasPassword: boolean; recursive: boolean; enabled: boolean };
 type Config = {
@@ -84,6 +85,7 @@ export default function Sources() {
         <ScheduleCard cfg={cfg} saveCfg={saveCfg} />
       </div>
 
+      <ModelsCard version={data.version} />
       <FilesCard files={data.files} />
       <HistoryCard history={history} />
     </div>

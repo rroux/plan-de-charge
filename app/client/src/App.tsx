@@ -5,6 +5,7 @@ import Cockpit from "./pages/Cockpit";
 import PlanPage from "./pages/Plan";
 import Capacite from "./pages/Capacite";
 import Referentiels from "./pages/Referentiels";
+import { ModelEditor } from "./pages/Modeles";
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
           <Route path="/plan" element={<PlanPage />} />
           <Route path="/capacite" element={<Capacite />} />
           <Route path="/referentiels" element={<Navigate to="/referentiels/sources" replace />} />
+          <Route path="/referentiels/modeles/:id" element={<ModelEditor />} />
           <Route path="/referentiels/:tab" element={<Referentiels />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

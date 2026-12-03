@@ -363,3 +363,28 @@ fieldset.auth legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .file-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
 .note.readonly { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .empty-banner { padding-bottom: 0 !important; min-height: 0 !important; }
+
+/* Modèles de PDC squad : liste et assistant d'import / de modification */
+.amber { color: var(--amber) !important; }
+.table th.r { text-align: right; }
+.table tr.muted td { color: var(--muted); }
+.btn.red { color: var(--red); }
+.code-chip:only-child, .row-wrap > .code-chip { padding: 2px 8px; font-family: var(--mono); font-size: 12px; }
+.wiz-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
+.wiz-steps li { flex: 1; }
+.wiz-steps button { width: 100%; display: flex; align-items: center; gap: 6px; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 8px; padding: 10px 14px; font-weight: 500; cursor: pointer; }
+.wiz-steps button:disabled { cursor: default; opacity: 0.7; }
+.wiz-steps li.on button { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.wiz-steps li.done button { background: var(--green-soft); border-color: var(--green-soft); color: var(--green); font-weight: 600; }
+.wiz-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.wiz-cols > .card { flex: 999 1 560px; }
+.wiz-cols > .wiz-side { flex: 1 1 300px; max-width: 380px; }
+.wiz-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.drop { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; border: 2px dashed #c6d3ee; background: var(--accent-soft); border-radius: 10px; padding: 16px; cursor: pointer; }
+.drop.busy { opacity: 0.6; }
+.role-nav { display: flex; flex-direction: column; gap: 4px; padding: 10px; }
+.role-nav > button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 10px 12px; cursor: pointer; color: var(--ink); }
+.role-nav > button:hover { background: #f7f8fa; }
+.role-nav > button.on { background: var(--accent-soft); }
+.role-nav fieldset { margin-top: 12px; }
+@media (max-width: 760px) { .wiz-steps { flex-direction: column; } .wiz-cols > .wiz-side { max-width: none; } }

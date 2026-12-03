@@ -35,9 +35,20 @@ Le bouton **Scanner maintenant** lance un scan immédiat ; les écrans se metten
 
 ## Modèles de PDC squad
 
-Plusieurs modèles de classeur sont reconnus ; pour chaque fichier, l'application détecte le modèle d'après ses onglets (affiché sous le nom du fichier dans **Sources PDC squad**). Onglets et colonnes sont repérés **par leur titre** (accents et majuscules ignorés, ordre libre, colonnes supplémentaires ignorées). Le bouton « Modèle de PDC squad » télécharge un classeur vierge du modèle par défaut (`/api/modele-pdc-squad.xlsx?modele=simple` pour l'autre).
+Un **modèle** dit où l'application trouve chaque contenu dans un PDC squad : l'onglet (contrats, collaborateurs, besoins, capacités, affectations, plan mixte, absences, infos de la squad) et, dans chaque onglet, le titre des colonnes à lire. Les colonnes de mois (`2027-01`, `01/2027`, `janv. 27` ou une date) et la ligne de titres sont repérées automatiquement ; accents, majuscules et ordre des colonnes sont ignorés, les colonnes en plus (calculs, commentaires) aussi.
 
-### PDC Squad Cloud (modèle par défaut, `server/pdc/cloud.js`)
+Gestion dans **Référentiels › Sources PDC squad › Modèles de PDC squad** :
+
+- **Ordre** : chaque fichier est lu avec le premier modèle actif dont les onglets principaux (contrats, collaborateurs, affectations) sont présents ; le modèle utilisé est affiché sous chaque fichier.
+- **Importer un modèle** : assistant en 3 étapes à partir d'un fichier exemple — 1) onglets (proposition automatique d'après les noms et les titres), 2) colonnes (avec les valeurs lues dans l'exemple) et façon de reconnaître un collaborateur d'un fichier à l'autre (identifiant ou nom), 3) lecture d'essai (compteurs, aperçu, alertes) puis enregistrement. Le fichier exemple reste en mémoire le temps de l'assistant : il n'est jamais enregistré.
+- **Modèles intégrés** (PDC Squad Cloud, Format simple) : modifiables directement avec le même assistant ; **Rétablir l'original** annule les modifications.
+- **Exporter / Importer un .json** : un modèle (sans aucune donnée) passe d'un poste à l'autre.
+- **Vierge** : classeur vide du modèle (onglets et titres, mois de l'horizon).
+- Après un changement de modèle, tous les fichiers sont relus (scan lancé automatiquement s'il y a des sources).
+
+Les modèles importés et les modifications sont dans `app\data\modeles.json` ; les modèles intégrés sont dans `server/pdc/builtins.js`, le moteur de lecture dans `server/pdc/engine.js`.
+
+### PDC Squad Cloud (intégré)
 
 | Onglet | Lu par l'application |
 |---|---|
@@ -50,20 +61,14 @@ Plusieurs modèles de classeur sont reconnus ; pour chaque fichier, l'applicatio
 
 Nom de la squad = nom du fichier sans le code (`PDC_Squad_Cloud.xlsx` → Cloud) ; date de mise à jour = date de modification du fichier. D'un fichier à l'autre, un collaborateur est reconnu par son **nom** (les ID P001… se répètent d'une squad à l'autre).
 
-### Format simple (`server/pdc/simple.js`)
+### Format simple (intégré)
 
 | Onglet | Contenu |
 |---|---|
-| **Squad** (facultatif) | « Squad » : nom de la squad (sinon déduit du nom de fichier : `PDC_SQUAD_Cloud-Infra_2027.xlsx` → Cloud-Infra) ; « Mis à jour le » : date de mise à jour |
-| **Équipe** (obligatoire) | une ligne par collaborateur : Matricule et Nom obligatoires ; Prénom, Profil, Compétences, DP, Volant (Oui / Non), Quotité (100 %, 80 % ou 0,8), Arrivée, Départ |
-| **Plan** | Client, Type (RUN, BUILD ou INTERNE), Activité, DP, Ligne (Besoin, Affectation ou Absence), Matricule, puis une colonne par mois (`2027-01`, `01/2027`, `janv. 27` ou une date). Les cellules Client / Type / Activité / DP laissées vides reprennent celles de la ligne au-dessus. Les autres lignes (Non couvert, totaux) sont ignorées. |
+| **Squad** (facultatif) | « Squad » : nom de la squad (sinon déduit du nom de fichier) ; « Mis à jour le » : date de mise à jour |
+| **Équipe** | Matricule et Nom obligatoires ; Prénom, Profil, Compétences, DP, Volant (Oui / Non), Quotité, Arrivée, Départ |
+| **Plan** (plan mixte) | Client, Type, Activité, DP, Ligne (Besoin, Affectation ou Absence), Matricule, puis une colonne par mois. Les cellules Client / Type / Activité / DP laissées vides reprennent celles de la ligne au-dessus. |
 | **Absences** (facultatif) | Matricule puis une colonne par mois : jours d'indisponibilité |
-
-### Ajouter un modèle
-
-1. Créer `server/pdc/<modele>.js` qui exporte `id`, `label`, `detect(wb)` (reconnaît le classeur, en général d'après ses onglets), `parse(wb)` (rend le format commun décrit en tête de `server/pdcParser.js`) et `blank(months)` (classeur vierge).
-2. L'ajouter à `TEMPLATES` dans `server/pdcParser.js`, avant les modèles plus génériques, et incrémenter `PARSER_VERSION` pour que tous les fichiers soient relus au scan suivant.
-3. Les squads peuvent ensuite utiliser des modèles différents : la consolidation est commune.
 
 ## Règles de consolidation
 
@@ -78,7 +83,7 @@ Nom de la squad = nom du fichier sans le code (`PDC_Squad_Cloud.xlsx` → Cloud)
 
 ## Où sont stockées les données
 
-Tout est dans `app\data`, créé au premier lancement : `config.json` (sources, codes, planification, horizon), `squads.json` (contenu lu des PDC squad), `scans.json` (50 derniers scans), `secret.key` (clé de chiffrement des mots de passe). Pour repartir de zéro : arrêter l'application et supprimer `app\data`.
+Tout est dans `app\data`, créé au premier lancement : `config.json` (sources, codes, planification, horizon), `modeles.json` (modèles importés ou modifiés), `squads.json` (contenu lu des PDC squad), `scans.json` (50 derniers scans), `secret.key` (clé de chiffrement des mots de passe). Pour repartir de zéro : arrêter l'application et supprimer `app\data`.
 
 ## Sécurité
 

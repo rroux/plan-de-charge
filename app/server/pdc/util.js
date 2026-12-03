@@ -62,32 +62,7 @@ export function quotite(v) {
 
 export const truthy = (v) => ["oui", "o", "x", "yes", "1", "true", "vrai", "volant"].includes(norm(v));
 
-export function findSheet(wb, names) {
-  return wb.SheetNames.find((n) => names.includes(norm(n))) || wb.SheetNames.find((n) => names.some((x) => norm(n).startsWith(x)));
-}
-
 export const rowsOf = (wb, name) => XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null, blankrows: true });
-
-/** Ligne d'en-têtes : la première (sur 30) qui contient toutes les colonnes demandées. */
-export function header(rows, required, COLS) {
-  for (let i = 0; i < Math.min(rows.length, 30); i++) {
-    const cells = (rows[i] || []).map(norm);
-    if (required.every((k) => cells.some((c) => COLS[k].includes(c)))) {
-      const col = {};
-      for (const [k, names] of Object.entries(COLS)) {
-        const j = cells.findIndex((c) => names.includes(c));
-        if (j >= 0) col[k] = j;
-      }
-      const months = [];
-      (rows[i] || []).forEach((c, j) => {
-        const m = monthHeader(c);
-        if (m) months.push([j, m]);
-      });
-      return { index: i, col, months };
-    }
-  }
-  return null;
-}
 
 export const text = (row, j) => (j === undefined || row[j] === null || row[j] === undefined ? "" : String(row[j]).trim());
 export const empty = (row) => !row || row.every((v) => v === null || v === undefined || String(v).trim() === "");

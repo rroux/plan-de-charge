@@ -4,6 +4,7 @@ import { connect, disconnect, isCandidate, listFiles, matchCode } from "./files.
 import { norm, parsePdcFile, PARSER_VERSION } from "./pdcParser.js";
 import { readJson, writeJson } from "./storage.js";
 import { consolidate } from "./model.js";
+import { modelsVersion } from "./models.js";
 
 const STORE = "squads.json";
 const HISTORY = "scans.json";
@@ -41,7 +42,7 @@ export function files() {
       file, name: path.basename(file), mtime: e.mtime, sourceId: e.sourceId, code: e.code,
       squad: e.pdc?.squad || null, error: e.error || null, warnings: e.pdc?.warnings || [],
       collabs: e.pdc?.collabs.length ?? null, activities: e.pdc ? new Set(e.pdc.plan.map((p) => `${norm(p.client)}|${p.type}|${norm(p.label)}`)).size : null,
-      updatedAt: e.pdc?.updatedAt || null, template: e.pdc?.templateLabel || null, status: e.error ? "error" : "ok", pdc: e.pdc,
+      updatedAt: e.pdc?.updatedAt || null, template: e.pdc?.templateLabel || null, templateId: e.pdc?.template || null, status: e.error ? "error" : "ok", pdc: e.pdc,
     };
     list.push(item);
     if (item.pdc) {
@@ -82,6 +83,7 @@ export async function runScan(trigger = "Manuel") {
   const run = { id: started.toString(36), startedAt: running.startedAt, trigger, retained: 0, unchanged: 0, ignored: 0, errors: 0, items: [], sources: [] };
   const log = (status, file, detail, code) => run.items.length < 2000 && run.items.push({ status, file, detail, code });
   const seen = new Set();
+  const models = modelsVersion();
 
   try {
     if (!cfg.sources.some((s) => s.enabled)) log("warning", "", "Aucune source active : indiquez où se trouvent les PDC squad.");
@@ -108,7 +110,7 @@ export async function runScan(trigger = "Manuel") {
           }
           srcLog.files++;
           const prev = store.files[f.path];
-          if (cfg.onlyModified && prev && prev.mtime === f.mtime && prev.size === f.size && prev.parser === PARSER_VERSION && prev.code === code && prev.sourceId === source.id) {
+          if (cfg.onlyModified && prev && prev.mtime === f.mtime && prev.size === f.size && prev.parser === PARSER_VERSION && prev.models === models && prev.code === code && prev.sourceId === source.id) {
             if (prev.error) {
               run.errors++;
               log("error", f.path, `${prev.error} (fichier inchangé)`, code);
@@ -121,13 +123,13 @@ export async function runScan(trigger = "Manuel") {
           running.progress = `Lecture de ${f.name}`;
           try {
             const pdc = await parsePdcFile(f.path, f.name, code);
-            store.files[f.path] = { mtime: f.mtime, size: f.size, parser: PARSER_VERSION, sourceId: source.id, code, pdc };
+            store.files[f.path] = { mtime: f.mtime, size: f.size, parser: PARSER_VERSION, models, sourceId: source.id, code, pdc };
             run.retained++;
             log("retained", f.path, `Squad ${pdc.squad} : ${pdc.collabs.length} collaborateur(s)${pdc.warnings.length ? `, ${pdc.warnings.length} alerte(s)` : ""}`, code);
           } catch (err) {
             // Fichier illisible : les données précédentes de la squad sont gardées si elles existent.
             const kept = prev?.pdc ? { pdc: prev.pdc, mtime: prev.mtime, size: prev.size } : {};
-            store.files[f.path] = { mtime: f.mtime, size: f.size, parser: PARSER_VERSION, sourceId: source.id, code, ...kept, error: err.message };
+            store.files[f.path] = { mtime: f.mtime, size: f.size, parser: PARSER_VERSION, models, sourceId: source.id, code, ...kept, error: err.message };
             run.errors++;
             log("error", f.path, err.message + (prev?.pdc ? " (données précédentes conservées)" : ""), code);
           }

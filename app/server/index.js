@@ -6,10 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import { APP_DIR, DATA_DIR } from "./storage.js";
 import { addSource, deleteSource, getConfig, publicConfig, updateSettings, updateSource } from "./config.js";
-import { consolidated, getHistory, invalidate, runScan, scanStatus, testSource } from "./scanner.js";
+import { consolidated, files, getHistory, invalidate, runScan, scanStatus, testSource } from "./scanner.js";
 import { dataset } from "./model.js";
 import { exportCapacity, exportPlan, exportStaffing } from "./exports.js";
-import { blankTemplate, templatesInfo } from "./pdcParser.js";
+import { blankTemplate, norm, parseWorkbook, readWorkbook } from "./pdcParser.js";
+import { describe, propose } from "./pdc/engine.js";
+import { ROLES } from "./pdc/builtins.js";
+import { cleanModel, deleteModel, exportModel, listModels, resetModel, saveModel, setOrder } from "./models.js";
 import { currentMonth, horizon } from "./cal.js";
 import { nextRun, startScheduler } from "./scheduler.js";
 
@@ -72,11 +75,122 @@ app.get("/api/scans", (req, res) => res.json(getHistory()));
 app.get("/api/export/plan.xlsx", (req, res) => file(res, exportPlan(dataset(consolidated())), `plan-de-charge-${stamp()}.xlsx`));
 app.get("/api/export/capacite.xlsx", (req, res) => file(res, exportCapacity(dataset(consolidated())), `capacite-${stamp()}.xlsx`));
 app.get("/api/export/staffing.xlsx", (req, res) => file(res, exportStaffing(dataset(consolidated())), `besoins-non-couverts-${stamp()}.xlsx`));
-app.get("/api/modeles", (req, res) => res.json(templatesInfo()));
+// -- modèles de PDC squad -------------------------------------------------------------------
+
+// Classeurs exemples analysés pendant un import ou une modification de modèle (en mémoire, jamais écrits).
+const samples = new Map();
+const keepSample = (wb, name) => {
+  const token = Math.random().toString(36).slice(2);
+  samples.set(token, { wb, name, at: Date.now() });
+  for (const [k, v] of samples) if (samples.size > 5 || Date.now() - v.at > 3600e3) samples.delete(k);
+  return token;
+};
+const sample = (token) => {
+  const s = samples.get(token);
+  if (!s) throw Object.assign(new Error("Fichier exemple expiré : choisissez-le à nouveau."), { status: 410 });
+  return s;
+};
+
+// Après un changement de modèle, les fichiers sont relus tout de suite (s'il y a des sources).
+const rescan = () => {
+  if (getConfig().sources.some((s) => s.enabled) && !scanStatus().running) runScan("Modèles modifiés").catch((err) => console.error(err));
+};
+
+app.get("/api/modeles", (req, res) => {
+  const count = new Map();
+  for (const f of files()) if (f.templateId && f.status !== "error") count.set(f.templateId, (count.get(f.templateId) || 0) + 1);
+  res.json({ models: listModels().map((m) => ({ ...m, files: count.get(m.id) || 0 })), roles: ROLES });
+});
+
+app.post("/api/modeles/analyse", express.raw({ type: "application/octet-stream", limit: "40mb" }), (req, res) => {
+  if (!req.body?.length) return res.status(400).json({ message: "Fichier vide." });
+  const name = decodeURIComponent(String(req.get("X-File-Name") || "fichier.xlsx"));
+  let wb;
+  try {
+    wb = readWorkbook(req.body);
+  } catch {
+    return res.status(400).json({ message: "Ce fichier n'est pas un classeur Excel lisible." });
+  }
+  const sheets = describe(wb);
+  res.json({ token: keepSample(wb, name), fileName: name, sheets, proposal: propose(sheets, name) });
+});
+
+app.post("/api/modeles/test", (req, res) => {
+  const { wb, name } = sample(req.body?.token);
+  const model = cleanModel(req.body?.model, req.body?.model?.id || "test");
+  const cfg = getConfig();
+  const code = cfg.codes.find((c) => name.toLowerCase().includes(c.toLowerCase())) || "";
+  let pdc;
+  try {
+    pdc = parseWorkbook(wb, name, code, model);
+  } catch (err) {
+    return res.json({ ok: false, message: err.message });
+  }
+  const own = new Set(pdc.collabs.map((c) => c.key));
+  const warnings = [...pdc.warnings];
+  const missing = new Set(pdc.plan.filter((p) => p.ligne === "affectation" && !own.has(p.collab)).map((p) => p.who));
+  for (const w of missing) warnings.push(`${w} : affecté mais absent de l'onglet des collaborateurs de ce fichier (ignoré s'il n'est dans aucune autre squad).`);
+  const months = [...new Set(pdc.plan.flatMap((p) => Object.keys(p.values)).concat(pdc.collabs.flatMap((c) => Object.keys(c.capa || {}))))].sort();
+  const first = months[0];
+  const acts = new Map();
+  for (const p of pdc.plan) {
+    const k = `${norm(p.client)}|${p.type}|${norm(p.label)}`;
+    const a = acts.get(k) || { client: p.client, label: p.label, type: p.type, need: null, aff: 0, collabs: new Set() };
+    if (p.ligne === "besoin" && p.values[first] !== undefined) a.need = (a.need || 0) + p.values[first];
+    if (p.ligne === "affectation") {
+      a.aff += p.values[first] || 0;
+      if (Object.values(p.values).some((v) => v > 0)) a.collabs.add(p.collab);
+    }
+    acts.set(k, a);
+  }
+  res.json({
+    ok: true, squad: pdc.squad, collabs: pdc.collabs.length, activities: acts.size,
+    assignments: pdc.plan.filter((p) => p.ligne === "affectation" && Object.values(p.values).some((v) => v > 0)).length,
+    capacities: pdc.collabs.filter((c) => c.capa).length, months: months.length ? [months[0], months.at(-1)] : null, firstMonth: first || null,
+    preview: [...acts.values()].slice(0, 8).map((a) => ({ ...a, collabs: a.collabs.size })), warnings: warnings.slice(0, 50), warningCount: warnings.length,
+  });
+});
+
+app.post("/api/modeles", (req, res) => {
+  const id = saveModel(req.body?.model || {});
+  rescan();
+  res.status(201).json({ id });
+});
+app.post("/api/modeles/importer", (req, res) => {
+  const m = req.body || {};
+  if (m.format !== "plan-de-charge/modele-pdc-squad") return res.status(400).json({ message: "Ce fichier n'est pas un modèle de PDC squad exporté par l'application." });
+  const id = saveModel(m);
+  rescan();
+  res.status(201).json({ id });
+});
+app.put("/api/modeles-ordre", (req, res) => {
+  setOrder(req.body?.order, req.body?.disabled);
+  rescan();
+  res.json({ ok: true });
+});
+app.put("/api/modeles/:id", (req, res) => {
+  saveModel(req.body?.model || {}, req.params.id);
+  rescan();
+  res.json({ ok: true });
+});
+app.post("/api/modeles/:id/retablir", (req, res) => {
+  resetModel(req.params.id);
+  rescan();
+  res.json({ ok: true });
+});
+app.delete("/api/modeles/:id", (req, res) => {
+  deleteModel(req.params.id);
+  rescan();
+  res.json({ ok: true });
+});
+app.get("/api/modeles/:id/export", (req, res) => {
+  const m = exportModel(req.params.id);
+  res.type("application/json").attachment(`Modele_PDC_${m.name.replace(/[^\w-]+/g, "_")}.json`).send(JSON.stringify(m, null, 2));
+});
 app.get("/api/modele-pdc-squad.xlsx", (req, res) => {
   const cfg = getConfig();
-  const t = blankTemplate(String(req.query.modele || ""), horizon(cfg.horizonStart || currentMonth(), cfg.horizonLen || 12));
-  file(res, t.buf, `PDC_Squad_Modele_${t.id}.xlsx`);
+  const t = blankTemplate(req.query.modele ? String(req.query.modele) : null, horizon(cfg.horizonStart || currentMonth(), cfg.horizonLen || 12));
+  file(res, t.buf, `PDC_Squad_Modele_${t.name.replace(/[^\w-]+/g, "_")}.xlsx`);
 });
 
 app.use("/api", (req, res) => res.status(404).json({ message: "Route inconnue." }));
